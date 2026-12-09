@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text;
 
 try
 {
@@ -7,7 +8,7 @@ try
     Console.WriteLine(JsonSerializer.Serialize(Analyze(data.RootElement)));
     return 0;
 }
-catch (Exception error) when (error is IOException or JsonException or FormatException
+catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or FormatException
                                or ArgumentException or InvalidOperationException
                                or KeyNotFoundException or OverflowException)
 {
@@ -35,5 +36,26 @@ static object Analyze(JsonElement input)
         for(var x=0;x<=width;x++)
             if(blocked.Contains((x,y))) counts[x]=0;
             else if(x>0) counts[x]+=counts[x-1];
-    return new { routes=counts[width].ToString(), blocked=blocked.Count };
+    string routes = counts[width].ToString();
+    if (input.TryGetProperty("includePath", out var includePath) && includePath.GetBoolean())
+        return new { routes, blocked=blocked.Count, examplePath=ExamplePath(width,height,blocked) };
+    return new { routes, blocked=blocked.Count };
+}
+
+static string? ExamplePath(int width, int height, HashSet<(int,int)> blocked)
+{
+    var canFinish = new bool[width+1,height+1];
+    for (int y=height; y>=0; y--)
+        for (int x=width; x>=0; x--)
+            canFinish[x,y] = !blocked.Contains((x,y)) && (x==width && y==height
+                || x<width && canFinish[x+1,y] || y<height && canFinish[x,y+1]);
+    if (!canFinish[0,0]) return null;
+    var steps = new StringBuilder(width+height);
+    int column=0, row=0;
+    while (column!=width || row!=height)
+    {
+        if (column<width && canFinish[column+1,row]) { steps.Append('R'); column++; }
+        else { steps.Append('U'); row++; }
+    }
+    return steps.ToString();
 }
